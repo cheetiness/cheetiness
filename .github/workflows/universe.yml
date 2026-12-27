@@ -1,0 +1,27 @@
+name: Actualizar mapa estelar
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  universe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dibujar contribuciones y lenguajes
+        run: python3 tools/universe.py "$GITHUB_REPOSITORY_OWNER"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Guardar si hubo cambios
+        run: |
+          git diff --quiet -- assets && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Actualiza el mapa estelar" -- assets/universe-map.svg assets/universe-map-mobile.svg
+          git push
