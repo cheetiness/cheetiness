@@ -4,7 +4,7 @@ Solo biblioteca estándar. Si GitHub no responde o cambia el formato, falla sin 
 Lee el calendario sin iniciar sesión: solo conoce lo que ve cualquier visitante. Si el perfil tiene activadas
 las contribuciones privadas, GitHub las suma como cantidades por día, sin nombres de repositorios.
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, time, urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 from pixel import PALETTE
@@ -37,6 +37,14 @@ def contributions(user):
     total = re.search(r"([\d,]+)\s+contributions?\s+in the last year", html)
     if len(days) < 300 or not total: raise SystemExit("GitHub cambió el formato del calendario; no se modifica nada.")
     return dict(sorted(days.items())), int(total[1].replace(",", ""))
+
+def fullest(user, tries=4, wait=5):
+    """GitHub a veces responde un momento sin las contribuciones privadas: lee varias veces y usa la más completa."""
+    reads = []
+    for i in range(tries):
+        if i: time.sleep(wait)
+        reads.append(contributions(user))
+    return max(reads, key=lambda r: r[1])
 
 def languages(user):
     """Bytes por lenguaje en repositorios públicos propios. En Flutter solo cuenta Dart: el resto es plantilla."""
@@ -155,7 +163,7 @@ def draw(days, total, langs, weeks, w):
 if __name__ == "__main__":
     user = sys.argv[1]
     if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", user): raise SystemExit("Usuario no válido")
-    days, total = contributions(user); langs = languages(user)
+    days, total = fullest(user); langs = languages(user)
     title = f"{total} contributions in the last year; public repo languages: " + ", ".join(f"{n} {v*100:.0f}%" for n, v in langs)
     svgs = {"universe-map.svg": draw(days, total, langs, 53, 288).svg(title), "universe-map-mobile.svg": draw(days, total, langs, 26, 150).svg(title)}
     for name, svg in svgs.items():
