@@ -100,7 +100,7 @@ def draw(days, total, langs, weeks, w):
     # Cifras
     for i, (n, en, es) in enumerate(stats):
         if small:
-            y = 14 + i * 13; c.text(n, 10, y, "cyan"); c.text(en, 28, y, "white")
+            y = 14 + i * 13; c.text(n, 10, y, "cyan"); c.text(en, max(28, 15 + max(text_width(v[0], BIG) for v in stats)), y, "white")
         else:
             cx = w * (2 * i + 1) / 6; x = cx - text_width(f"{n} {en}", BIG) / 2
             c.text(en, c.text(n + " ", x, 15, "cyan"), 15, "white"); c.text(es, cx, 23, "muted", SMALL, True)
