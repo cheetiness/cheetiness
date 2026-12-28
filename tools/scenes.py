@@ -80,18 +80,18 @@ def orbit_pts(cx, cy, rx, ry, rot, n):
         t = 2 * math.pi * i / n; x, y = rx * math.cos(t), ry * math.sin(t)
         yield t, cx + x * math.cos(rot) - y * math.sin(rot), cy + x * math.sin(rot) + y * math.cos(rot)
 
-# --- guion del búho: respira, parpadea, mira el saludo, ladea la cabeza y aletea ---
+# --- guion del búho: respira, parpadea, mira el saludo, se asoma y aletea ---
 def acting(f):
     p = dict(breath=1 if f % 24 >= 13 else 0)
     if f in (10, 13, 57, 60, 61, 64): p["eyes"] = "half"
     if f in (11, 12, 58, 59, 62, 63): p["eyes"] = "closed"
     if 18 <= f < 48: p["face"] = -1 if f in (18, 47) else -2
-    if 26 <= f < 42: p["k"] = .13 if 28 <= f < 40 else .07
-    flap = {72:"half",73:"half",74:"wide",75:"up",76:"up",77:"wide",78:"half",79:"wide",80:"up",81:"up",82:"wide",83:"half",84:"half"}
-    if f in flap:
-        p["wings"] = (flap[f],) * 2; p["breath"] = 0; p["eyes"] = "happy"
-        p["hop"] = {75:1,76:2,77:2,78:1,79:1,80:2,81:2,82:1}.get(f, 0)
-    if 86 <= f < 90: p["wings"] = ("tuck", "tuck")
+    if 26 <= f < 42: p["lean"] = -1
+    # toma impulso con las alas arriba y sube cuando las baja
+    flap = {72:("half",0), 73:("wide",0), 74:("up",0), 75:("up",0), 76:("wide",1), 77:("half",2), 78:("half",2), 79:("wide",1),
+            80:("up",0), 81:("up",0), 82:("wide",1), 83:("half",2), 84:("half",1)}
+    if f in flap: p["wings"], p["hop"], p["breath"] = (flap[f][0],) * 2, flap[f][1], 0
+    if 71 <= f < 88: p["eyes"] = "happy"
     return p
 
 # --- hero ------------------------------------------------------------------
@@ -127,14 +127,15 @@ def nap(n=60):
     back = sky(n, n, 33, 16); planet(back, 30, 46 + 40, 40, 5); frames = []
     for f in range(96):
         a = back.copy(); b = 1 if f % 24 >= 12 else 0
-        # A mitad del sueño entreabre los ojos, ladea la cabeza y vuelve a dormirse
+        # A mitad del sueño entreabre los ojos, mira a un lado y vuelve a dormirse
         eyes = "half" if f in (54, 55, 70, 71) else "open" if 56 <= f < 70 else "closed"
         if f in (62, 63): eyes = "closed"
-        k = .1 if 58 <= f < 68 else 0
-        put(a, owl(eyes=eyes, sit=1, breath=b, k=k, wings=("tuck", "tuck")), 30 - CX, 46 - GY)
+        face = 0 if not 58 <= f < 68 else -1 if f in (58, 67) else -2
+        put(a, owl(eyes=eyes, sit=1, breath=b, face=face, wings=("tuck", "tuck")), 30 - CX, 46 - GY)
         for i, (spr, x) in enumerate(((Z_SMALL, 45), (Z_BIG, 48))):
             t = (f + i * 14) % 48
-            if t < 32 and not 50 <= f < 76: put(a, spr, x + t // 12, 22 - i * 4 - t // 4)
+            # cada Z completa su recorrido; ninguna nace si va a despertarse antes de que termine
+            if t < 32 and not 20 <= f - t < 80: put(a, spr, x + t // 12, 22 - i * 4 - t // 4)
         frames.append(a)
     return back, frames
 
@@ -149,15 +150,14 @@ def coding(n=60):
     back[53:] = C["deep"]; back[53] = C["lilac"]; back[54] = C["violet"]
     for f in range(64):
         a = back.copy(); typing = f < 44; b = 1 if f % 16 >= 9 else 0
-        p = dict(breath=b, eyes="closed" if f in (20, 21, 50, 51) else "open", k=.1 if 46 <= f < 60 else 0)
+        p = dict(breath=b, eyes="closed" if f in (20, 21, 50, 51) else "open", face=0 if not 46 <= f < 60 else 1 if f in (46, 59) else 2)
         for i, (g, x) in enumerate(zip(GLYPHS, (4, 48, 44))):
             t = (f + i * 21) % 64
+            if t < 4 or t >= 40: g = np.where(g > 0, C["deep"], 0).astype(np.uint8)   # entra y sale atenuado
             if t < 44: put(a, g, x + round(math.sin(t / 6)), 34 - t // 2)
-        put(a, owl(**p), n // 2 - CX, 53 - GY)
+        beat = f // 2 % 2                       # las alas teclean por turnos
+        put(a, owl(wings=("type", "type"), lift=(beat, 1 - beat) if typing else (0, 0), **p), n // 2 - CX, 53 - GY)
         put(a, LAPTOP, n // 2 - 11, 42)
-        for s in (-1, 1):                       # las alas teclean por turnos
-            up = 1 if typing and (f // 2 + (s > 0)) % 2 else 0
-            x = n // 2 + (11 if s > 0 else -15); a[50-up:53-up, x:x+4] = C["white"]; a[52-up, x + (0 if s > 0 else 3)] = C["feather"]
         frames.append(a)
     return back, frames
 

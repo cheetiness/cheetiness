@@ -68,8 +68,8 @@ Aplicaciones web y móviles completas: la idea, la pantalla, la API y los datos.
 <p align="center">
   <a href="https://github.com/cheetiness"><picture>
     <source media="(max-width: 600px)" srcset="assets/universe-map-mobile.svg">
-    <img src="assets/universe-map.svg" width="100%" alt="Mapa estelar de mis contribuciones públicas del último año y lenguajes de mis repositorios públicos.">
+    <img src="assets/universe-map.svg" width="100%" alt="Mapa estelar de mis contribuciones del último año y lenguajes de mis repositorios públicos.">
   </picture></a>
 </p>
 
-<p align="center"><sub>Cada estrella es un día con contribuciones; más brillo, más actividad. The map redraws itself every day from public data.</sub></p>
+<p align="center"><sub>Cada punto es un día, de domingo (D) a sábado (S); más brillo, más actividad. Redrawn every 6 hours from my GitHub activity.</sub></p>

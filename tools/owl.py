@@ -49,10 +49,12 @@ FEET = art(["gggg....gggg", "g..g....g..g"])
 WINGS = {
     "rest": (1, 9, ["####...", "#####..", "g#####.", "g#####.", "#######", ".g#####", ".g#####", "...#.#."]),
     "tuck": (2, 9, ["####..", "#####.", "g####.", "g#####", ".g####", ".g####", "...#.#"]),
-    "half": (1, 9, ["#####....", "######...", "g######..", "g######..", "#g######.", ".gg######", "...#####."]),
-    "wide": (0, 9, ["########...", "###########", "###########", "##########.", "########...", ".g######...", "..g####...."]),
-    "up":   (-3, 9, ["......####", "....######", "..########", "#########.", "#########.", "########..", "#########.",
-                     "########..", "######....", "g###......"]),
+    # Aleteo: la misma ala, con el mismo largo, girando desde el hombro
+    "half": (1, 9, ["####.....", "######...", "#######..", "g#######.", "g########", ".g######.", "...####.."]),
+    "wide": (1, 9, ["#######...", "#########.", "##########", "g########.", ".g######..", "...###...."]),
+    "up":   (-3, 9, [".......##.", ".....#####", "....######", "..#######.", "#########.", "########..", "#######...", "######....", "g###......"]),
+    # Teclear: el codo hacia fuera y la punta escondida tras la pantalla
+    "type": (1, 9, ["####...", "#####..", "g#####.", "g######", "#######", "#######", "######.", "#####.."]),
 }
 
 def put(dst, src, x, y):
@@ -61,7 +63,7 @@ def put(dst, src, x, y):
     if x1 <= x0 or y1 <= y0: return
     s = src[y0-y:y1-y, x0-x:x1-x]; d = dst[y0:y1, x0:x1]; d[s > 0] = s[s > 0]
 
-def head(eyes="open", face=0, k=0.0):
+def head(eyes="open", face=0):
     a = np.zeros((22, 24), np.uint8); put(a, HEAD, 0, 3)
     def dot(x, y, c):
         if 0 <= x + face < 24: a[y + 3, x + face] = C[c]
@@ -73,15 +75,14 @@ def head(eyes="open", face=0, k=0.0):
         else: pts = [(-2,11),(-1,12),(0,12),(1,12),(2,11)]
         for dx, y in pts: dot(ex + dx, y, "eye")
     for x, y in [(11,12),(12,12),(11,13),(12,13),(12,14)]: dot(x, y, "beak")
-    if k:                                # inclinación: columnas enteras, sin interpolar
-        a = np.stack([np.roll(a[:, x], int(round((x - 11.5) * k))) for x in range(24)], 1)
     return a
 
 def wing(kind, side):
     dy, dx, rows = WINGS[kind]; w = art(rows)
     return (w, CX + dx, dy) if side > 0 else (w[:, ::-1], CX - dx - w.shape[1], dy)
 
-def owl(eyes="open", face=0, k=0.0, wings=("rest", "rest"), breath=0, sit=0, hop=0, hold=None):
+def owl(eyes="open", face=0, lean=0, wings=("rest", "rest"), lift=(0, 0), breath=0, sit=0, hop=0):
+    """La cabeza es una pieza rígida: respira (breath) y se asoma (lean) moviéndose entera, nunca se deforma."""
     a = np.zeros((H, W), np.uint8); top = GY - 31 - hop + sit * 2
     if not sit: put(a, FEET, CX - 6, top + 30)
     b = TORSO.copy()
@@ -89,11 +90,9 @@ def owl(eyes="open", face=0, k=0.0, wings=("rest", "rest"), breath=0, sit=0, hop
     if sit:
         a[top+28, CX-8:CX+8] = C["white"]; a[top+29, CX-7:CX-3] = C["feather"]; a[top+29, CX+3:CX+7] = C["feather"]
         a[top+29, CX-3:CX+3] = C["white"]
-    if hold is not None: put(a, *hold(top + 16 + breath))
-    for s, kind in zip((-1, 1), wings):
-        w, x, dy = wing(kind, s); put(a, w, x, top + 16 + dy + breath)
-    if k: a[top+14:top+18+breath, CX-11:CX+11] = C["white"]
-    put(a, head(eyes, face, k), CX - 12, top - 3 + breath)
+    for s, kind, up in zip((-1, 1), wings, lift):
+        w, x, dy = wing(kind, s); put(a, w, x, top + 16 + dy - up)
+    put(a, head(eyes, face), CX - 12 + lean, top - 3 + breath)
     return a
 
 def palette():

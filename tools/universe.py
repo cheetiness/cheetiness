@@ -1,7 +1,8 @@
-"""Dibuja las contribuciones públicas como un mapa estelar.   python tools/universe.py <usuario>
+"""Dibuja las contribuciones como un mapa estelar.   python tools/universe.py <usuario>
 
 Solo biblioteca estándar. Si GitHub no responde o cambia el formato, falla sin tocar los SVG anteriores.
-También se detiene si el calendario incluye actividad de repositorios privados.
+Lee el calendario sin iniciar sesión: solo conoce lo que ve cualquier visitante. Si el perfil tiene activadas
+las contribuciones privadas, GitHub las suma como cantidades por día, sin nombres de repositorios.
 """
 import json, os, re, sys, urllib.request
 from datetime import date, timedelta
@@ -16,14 +17,12 @@ def text_width(s, size):
 
 OUT = Path(__file__).resolve().parent.parent / "assets"
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-STAR = {  # nivel de GitHub (0-4) -> píxeles (dx, dy, color)
-    0: [(0,0,"dusk")],
-    1: [(0,0,"lilac"),(1,0,"violet"),(-1,0,"violet"),(0,1,"violet"),(0,-1,"violet")],
-    2: [(0,0,"white"),(1,0,"lilac"),(-1,0,"lilac"),(0,1,"lilac"),(0,-1,"lilac")],
-    3: [(0,0,"white")] + [(s*i*a, s*i*b, "cyan") for s in (1,-1) for i in (1,2) for a, b in ((1,0),(0,1))],
-    4: [(0,0,"white")] + [(s*i*a, s*i*b, "white" if i == 1 else "cyan") for s in (1,-1) for i in (1,2) for a, b in ((1,0),(0,1))]
-       + [(a, b, "cyan") for a in (1,-1) for b in (1,-1)],
-}
+DAYS = "DLMMJVS"                                 # GitHub empieza la semana en domingo
+PLUS, CORNERS = [(1,0),(-1,0),(0,1),(0,-1)], [(1,1),(1,-1),(-1,1),(-1,-1)]
+def star(center, arms, corners=None):
+    """Cada estrella cabe en su propio día: nunca invade los vecinos."""
+    return [(0, 0, center)] + [(x, y, arms) for x, y in PLUS] + [(x, y, corners) for x, y in CORNERS if corners]
+STAR = {1: star("lilac", "violet"), 2: star("white", "lilac"), 3: star("white", "white", "violet"), 4: star("white", "white", "white")}   # nivel de GitHub
 
 def get(url, **extra):
     head = {"User-Agent": "profile-readme", **extra}
@@ -38,17 +37,6 @@ def contributions(user):
     total = re.search(r"([\d,]+)\s+contributions?\s+in the last year", html)
     if len(days) < 300 or not total: raise SystemExit("GitHub cambió el formato del calendario; no se modifica nada.")
     return dict(sorted(days.items())), int(total[1].replace(",", ""))
-
-def assert_public_only(user, days):
-    """Se detiene si el calendario suma actividad privada (opción "Private contributions" del perfil)."""
-    for y, m in sorted({(d.year, d.month) for d, lvl in days.items() if lvl}):
-        end = date(y + m // 12, m % 12 + 1, 1) - timedelta(1)
-        page = get(f"https://github.com/{user}?action=show&controller=profiles&tab=contributions&user_id={user}"
-                   f"&from={y}-{m:02}-01&to={end}", **{"X-Requested-With": "XMLHttpRequest", "Accept": "text/html"})
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page))
-        if "Contribution activity" not in text: raise SystemExit("No se pudo comprobar la privacidad; no se modifica nada.")
-        if re.search(r"contributions? in private repositor", text, re.I):
-            raise SystemExit("El calendario incluye contribuciones privadas; no se modifica nada.")
 
 def languages(user):
     """Bytes por lenguaje en repositorios públicos propios. En Flutter solo cuenta Dart: el resto es plantilla."""
@@ -66,10 +54,6 @@ def longest_streak(days):
     for lvl in days.values():
         run = run + 1 if lvl else 0; best = max(best, run)
     return best
-
-def line(p, q):
-    n = max(abs(q[0]-p[0]), abs(q[1]-p[1]), 1)
-    return [(round(p[0]+(q[0]-p[0])*i/n), round(p[1]+(q[1]-p[1])*i/n)) for i in range(n + 1)]
 
 class Canvas:
     def __init__(self, w, h): self.w, self.h, self.px, self.live, self.words, self.used = w, h, {}, [], [], {}
@@ -107,11 +91,11 @@ def draw(days, total, langs, weeks, w):
     small = w < 200; dates = list(days); last = dates[-1]
     first_sunday = dates[0] - timedelta((dates[0].weekday() + 1) % 7)
     last_col = (last - first_sunday).days // 7; skip = max(0, last_col + 1 - weeks)
-    step = 5; x0 = (w - (weeks - 1) * step) // 2
+    step, row = 5, 6; x0 = 15 if small else 17     # a la izquierda van las iniciales de los días
     stats = [(str(total), "contributions", "contribuciones"), (str(sum(1 for v in days.values() if v)), "active days", "días activos"),
              (str(longest_streak(days)), "day best streak", "días de mejor racha")]
     gy = 62 if small else 42
-    h = gy + 7 * step + (20 + 12 * len(langs) + 2 if small else 40)
+    h = gy + 7 * row + (20 + 12 * len(langs) + 2 if small else 40)
     c = Canvas(w, h)
     # Cifras
     for i, (n, en, es) in enumerate(stats):
@@ -127,21 +111,17 @@ def draw(days, total, langs, weeks, w):
         if d.month != prev and x > end and x < w - 18:
             if prev is not None or d.day <= 14: c.text(MONTHS[d.month-1], x - 1, gy - 5, "muted", SMALL); end = x + 11
         prev = d.month
-    # Constelaciones: une días activos separados por una semana o menos
-    pos = lambda d: (x0 + ((d - first_sunday).days // 7 - skip) * step, gy + ((d.weekday() + 1) % 7) * step)
-    shown = [d for d in dates if (d - first_sunday).days // 7 >= skip]
-    active = [d for d in shown if days[d]]
-    for d in shown:
-        if not days[d]: c.dot(*pos(d), "dusk")
-    for a, b in zip(active, active[1:]):
-        if (b - a).days <= 7:
-            for p in line(pos(a), pos(b)): c.dot(*p, "deep")
-    for d in active:
-        x, y = pos(d); star = {(x+dx, y+dy): k for dx, dy, k in STAR[days[d]]}
-        for p in star: c.px.pop(p, None)
-        c.live.append(star) if days[d] >= 2 else c.px.update(star)
+    # Un punto por día: columnas = semanas, filas = domingo a sábado
+    for i, ch in enumerate(DAYS): c.text(ch, 8 if small else 9, gy + i * row + 2.1, "muted", SMALL, True)
+    for d, lvl in days.items():
+        col = (d - first_sunday).days // 7 - skip
+        if col < 0: continue
+        x, y = x0 + col * step, gy + (d.weekday() + 1) % 7 * row
+        if not lvl: c.dot(x, y, "dusk"); continue
+        px = {(x + dx, y + dy): k for dx, dy, k in STAR[lvl]}
+        c.live.append(px) if lvl >= 2 else c.px.update(px)
     # Lenguajes
-    ly = gy + 7 * step + 5; tint = ["cyan", "lilac", "violet", "deep", "white"]
+    ly = gy + 7 * row + 5; tint = ["cyan", "lilac", "violet", "deep", "white"]
     c.text("Languages in public repos / Lenguajes en repos públicos", w / 2, ly, "muted", 4.6 if small else SMALL, True)
     if small:
         for i, (n, v) in enumerate(langs):
@@ -175,9 +155,9 @@ def draw(days, total, langs, weeks, w):
 if __name__ == "__main__":
     user = sys.argv[1]
     if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", user): raise SystemExit("Usuario no válido")
-    days, total = contributions(user); assert_public_only(user, days); langs = languages(user)
+    days, total = contributions(user); langs = languages(user)
     title = f"{total} contributions in the last year; public repo languages: " + ", ".join(f"{n} {v*100:.0f}%" for n, v in langs)
-    svgs = {"universe-map.svg": draw(days, total, langs, 53, 288).svg(title), "universe-map-mobile.svg": draw(days, total, langs, 27, 150).svg(title)}
+    svgs = {"universe-map.svg": draw(days, total, langs, 53, 288).svg(title), "universe-map-mobile.svg": draw(days, total, langs, 26, 150).svg(title)}
     for name, svg in svgs.items():
         (OUT / name).write_text(svg, encoding="utf-8", newline="\n"); print(name, len(svg) // 1024, "KB")
     print(title)
